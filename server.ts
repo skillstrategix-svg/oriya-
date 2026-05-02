@@ -25,10 +25,17 @@ async function startServer() {
   });
 
   // API Route: Create WooCommerce Order
-  app.post("/api/create-order", async (req, res) => {
-    console.log("Hit /api/create-order handler");
+  // Use a more permissive matching pattern to handle potential trailing slashes
+  app.post(["/api/create-order", "/api/create-order/"], async (req, res) => {
+    console.log(`[API] Received order request at ${req.url}`);
     const { name, phone, address, totalPrice, items, deliveryCharge, quantity, size } = req.body;
-    console.log(`Processing order for ${name} - Total: ${totalPrice}`);
+    
+    if (!name || !phone || !address) {
+      console.warn("[API] Missing required fields in request body");
+      return res.status(400).json({ error: "Missing required customer information (name, phone, or address)." });
+    }
+
+    console.log(`[API] Processing order for ${name} - Total: ${totalPrice}`);
 
     const WC_URL = "https://oriyalifestyles.com";
     const CONSUMER_KEY = "ck_846f5e54ae3d9b0c5ff4db223f844d0b77b0d3f1";
