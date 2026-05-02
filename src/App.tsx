@@ -78,8 +78,16 @@ export default function App() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to place order');
+        const text = await response.text();
+        let errorMsg = 'Failed to place order';
+        try {
+          const errorData = JSON.parse(text);
+          errorMsg = errorData.error || errorMsg;
+        } catch (e) {
+          console.error("Non-JSON error response:", text);
+          errorMsg = `Server Error: ${response.status} ${response.statusText}`;
+        }
+        throw new Error(errorMsg);
       }
 
       setStep('success');

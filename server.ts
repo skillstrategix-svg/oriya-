@@ -15,9 +15,20 @@ async function startServer() {
   app.use(express.json());
   app.use(cors());
 
+  // Request Logging
+  app.use((req, res, next) => {
+    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+    if (req.method === 'POST') {
+      console.log('Body:', JSON.stringify(req.body).substring(0, 500));
+    }
+    next();
+  });
+
   // API Route: Create WooCommerce Order
   app.post("/api/create-order", async (req, res) => {
-    const { name, phone, address, totalPrice, items, deliveryCharge } = req.body;
+    console.log("Hit /api/create-order handler");
+    const { name, phone, address, totalPrice, items, deliveryCharge, quantity, size } = req.body;
+    console.log(`Processing order for ${name} - Total: ${totalPrice}`);
 
     const WC_URL = "https://oriyalifestyles.com";
     const CONSUMER_KEY = "ck_846f5e54ae3d9b0c5ff4db223f844d0b77b0d3f1";
@@ -49,7 +60,7 @@ async function startServer() {
         line_items: [
           {
             product_id: 12873,
-            name: `Oriya LifeStyle - Old Money Polo (${req.body.quantity} Pcs / Size: ${req.body.size})`,
+            name: `Oriya LifeStyle - Old Money Polo (${quantity} Pcs / Size: ${size})`,
             quantity: 1,
             total: items.toString()
           }
@@ -61,7 +72,7 @@ async function startServer() {
             total: deliveryCharge.toString()
           }
         ],
-        customer_note: `Phone: ${phone} | Quantity: ${req.body.quantity} | Size: ${req.body.size} | Location: ${deliveryCharge === 60 ? 'Inside Dhaka' : 'Outside Dhaka'}`
+        customer_note: `Phone: ${phone} | Quantity: ${quantity} | Size: ${size} | Location: ${deliveryCharge === 60 ? 'Inside Dhaka' : 'Outside Dhaka'}`
       };
 
       const response = await axios.post(
@@ -80,9 +91,16 @@ async function startServer() {
       console.error("WC Order Error:", error.response?.data || error.message);
       res.status(error.response?.status || 500).json({ 
         error: "Failed to create order in WooCommerce.",
-        details: error.response?.data
+        details: error.response?.data,
+        message: error.message
       });
     }
+  });
+
+  // API 404 Fallback - Ensure all non-matched /api requests return JSON
+  app.all("/api/*", (req, res) => {
+    console.log(`Unmatched API request: ${req.method} ${req.url}`);
+    res.status(404).json({ error: `API endpoint ${req.method} ${req.url} not found` });
   });
 
   // Vite middleware for development
@@ -95,10 +113,20 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     console.log("Starting server in PRODUCTION mode");
-    const distPath = path.join(process.cwd(), "dist");
-    console.log(`Serving static files from: ${distPath}`);
+    const distPath = path.resolve(__dirname, "dist");
+    
+    // Standard static serving
     app.use(express.static(distPath));
+    
+    // Explicit /assets prefix support just in case
+    app.use("/assets", express.static(path.join(distPath, "assets")));
+
+    // SPA fallback
     app.get("*", (req, res) => {
+      // If it's a request for a missing asset (has an extension), don't return index.html
+      if (req.url.includes('.') && !req.url.endsWith('.html')) {
+        return res.status(404).send("Asset not found");
+      }
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
